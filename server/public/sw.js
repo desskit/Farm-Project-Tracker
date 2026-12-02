@@ -1,6 +1,8 @@
 /* Farm Project Tracker — service worker: web push, notification clicks, and
    offline app-shell caching. */
-const CACHE = 'farm-cache-v2';
+// Bumped to v3: earlier versions could keep a page that had failed, and
+// replay it on a weak connection. Activating this worker deletes those copies.
+const CACHE = 'farm-cache-v3';
 const SHELL = ['/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -37,8 +39,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          // Only keep pages that loaded properly: an error page or a bounce to
+          // the sign-in screen must never be what someone sees offline.
+          if (res.ok && res.status === 200 && !res.redirected && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          }
           return res;
         })
         .catch(async () => {
@@ -63,8 +69,10 @@ self.addEventListener('fetch', (event) => {
       caches.match(req).then((cached) => {
         const network = fetch(req)
           .then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+            }
             return res;
           })
           .catch(() => cached);
