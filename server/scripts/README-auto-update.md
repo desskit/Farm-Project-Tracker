@@ -6,8 +6,8 @@ below. It runs on the **Docker host**, not inside the container.
 
 ## How code reaches production
 
-1. Code is pushed to `main`.
-2. GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint, tests and
+1. Code is merged to `main` in Gitea, the main copy of this repository.
+2. Gitea Actions (`.gitea/workflows/ci.yml`) runs typecheck, lint, tests and
    a production build.
 3. **Only if all pass**, CI fast-forwards the `deploy` branch to that commit.
 4. That night, this script deploys `deploy`.

@@ -50,7 +50,7 @@ Changing permissions: edit `CAPS` / `MATRIX` in `lib/domain/permissions.ts`, the
 
 ## How releases reach the server
 
-1. Push to `main` → GitHub Actions CI (typecheck, lint, tests, build).
+1. Merge to `main` in Gitea → Gitea Actions CI (typecheck, lint, tests, build).
 2. If CI passes, CI fast-forwards the **`deploy`** branch.
 3. On the server, `scripts/auto-update.sh` (cron, 3 a.m.) pulls `deploy`, builds, rehearses the
    migrations on a copy of the live database, switches over, and rolls back code and data if the

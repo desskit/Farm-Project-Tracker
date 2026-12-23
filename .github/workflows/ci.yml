@@ -1,10 +1,8 @@
 name: CI
 
-# Gate in front of production. The server's nightly auto-update
-# (server/scripts/auto-update.sh) deploys the `deploy` branch, and the only
-# thing that ever moves `deploy` is the `promote` job below — which runs only
-# after typecheck, lint, tests and a production build have all passed on main.
-# A commit that fails any of them simply never reaches the farm.
+# Second opinion on the GitHub copy. Gitea is the main copy: its workflow
+# (.gitea/workflows/ci.yml) runs the same checks and is the only thing that
+# moves the `deploy` branch the farm server follows.
 
 on:
   push:
@@ -12,12 +10,10 @@ on:
   pull_request:
   workflow_dispatch:
 
-# `contents: write` is only needed by `promote`, to push the deploy branch.
 permissions:
-  contents: write
+  contents: read
 
-# A newer push supersedes an older one, so an older commit can never be
-# promoted after a newer one has been.
+# A newer push supersedes an older one, so only the latest one is checked.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -47,17 +43,3 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-
-  promote:
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      # A plain (non-force) push: it only succeeds as a fast-forward, so
-      # `deploy` can never be rewritten or moved backwards.
-      - name: Fast-forward deploy to this commit
-        run: git push origin "${GITHUB_SHA}:refs/heads/deploy"

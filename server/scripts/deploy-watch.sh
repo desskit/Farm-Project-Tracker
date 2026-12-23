@@ -76,7 +76,7 @@ if [ -e "$REQUEST" ]; then
 fi
 
 # No request: refresh the status now and then so the page can say whether an
-# update is waiting, without fetching from GitHub every minute.
+# update is waiting, without fetching from Gitea every minute.
 if [ ! -f "$STATUS" ] || [ -n "$(find "$STATUS" -mmin +"$CHECK_EVERY_MIN" 2>/dev/null)" ]; then
   git -C "$REPO_DIR" fetch --quiet origin "$DEPLOY_BRANCH" 2>/dev/null || true
   state="$(prev state)"
