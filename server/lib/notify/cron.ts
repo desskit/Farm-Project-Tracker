@@ -17,6 +17,7 @@ import { runLeaseJobs } from './lease-jobs';
 import { runWeatherAlerts } from './weather-alerts';
 import { runRenewalReminders } from './renewals';
 import { runBirthHooks } from './webhooks';
+import { runServerAlerts } from './server-alerts';
 import { runLoanReminders } from './loan-reminders';
 import { runCheckoutReminders } from '@/lib/data/equipment';
 import { runAppointmentReminders } from '@/lib/data/appointments';
@@ -137,6 +138,12 @@ export function startCron(): void {
       })
       .then((r) => r?.sent && console.log(`[cron] weather alerts: ${r.sent}`))
       .catch((e) => console.error('[cron] weather refresh failed', e));
+  });
+  // Home server alerts meant for Farm Tracker: every 10 minutes.
+  cron.schedule('*/10 * * * *', () => {
+    runServerAlerts()
+      .then((r) => r.sent && console.log(`[cron] server alerts: ${r.sent}`))
+      .catch((e) => console.error('[cron] server alerts failed', e));
   });
   // Catch up immediately at boot too, in case the server was off overnight.
   reconcileChoreDueDates().catch(() => {});
