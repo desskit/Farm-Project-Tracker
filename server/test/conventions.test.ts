@@ -33,6 +33,35 @@ describe('conventions', () => {
   });
 });
 
+describe('server and client code', () => {
+  // On the server, everything a 'use client' file exports is a stand-in that can
+  // be rendered but not called. Calling one compiles, passes typecheck and only
+  // fails when the page is opened ("x is not a function").
+  it('server files never import plain functions from a "use client" file', () => {
+    const isClient = (f: string) => /^\s*(?:\/\*[\s\S]*?\*\/\s*)?['"]use client['"]/.test(readFileSync(f, 'utf8'));
+    const files = ['app', 'components', 'lib'].flatMap((d) => sourceFiles(path.join(ROOT, d)));
+    const known = new Set(files);
+    const resolve = (from: string, spec: string) => {
+      const base = spec.startsWith('@/') ? path.join(ROOT, spec.slice(2)) : spec.startsWith('.') ? path.join(path.dirname(from), spec) : null;
+      return base ? ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((e) => path.normalize(base + e)).find((f) => known.has(f)) : undefined;
+    };
+    const offenders: string[] = [];
+    for (const f of files) {
+      if (isClient(f)) continue;
+      for (const [, names, spec] of readFileSync(f, 'utf8').matchAll(/import\s+\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+        const target = resolve(f, spec);
+        if (!target || !isClient(target)) continue;
+        // Components start with a capital; anything else is a function or value.
+        const plain = names.split(',').map((n) => n.trim()).filter((n) => /^[a-z]/.test(n) && !n.startsWith('type '));
+        if (plain.length) offenders.push(`${path.relative(ROOT, f)}: ${plain.join(', ')} from ${path.relative(ROOT, target)}`);
+      }
+    }
+    // Files used only by client components are bundled as client code, so a hit
+    // there is harmless, but moving the function to lib/domain is still right.
+    expect(offenders, 'move the function to a file without "use client", e.g. lib/domain').toEqual([]);
+  });
+});
+
 describe('permissions', () => {
   // Access is decided by capabilities (lib/domain/permissions.ts), never by
   // comparing role names in feature code. Allowed: the permissions module,
