@@ -45,6 +45,11 @@ Before pushing: `npm run typecheck && npm run lint && npm test && npm run build`
 Changing the database: edit `db/schema.ts`, run `npm run db:generate`, read the SQL it wrote, and
 add a migration test in `test/migrations.test.ts` when existing rows are reshaped.
 
+Submitting a change: the main copy of this repository is the farm's own Gitea, and GitHub is a copy.
+Branch from `main` on either one. A `claude/...` branch pushed to GitHub is copied into Gitea within a
+few minutes. Open and merge the pull request in Gitea, never on GitHub: a commit that exists only on
+GitHub's `main` stops the copying until it is brought into Gitea.
+
 Changing permissions: edit `CAPS` / `MATRIX` in `lib/domain/permissions.ts`, then
 `npx tsx scripts/permissions-doc.ts` to regenerate `docs/permissions.md`.
 
