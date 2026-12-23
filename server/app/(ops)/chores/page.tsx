@@ -7,7 +7,7 @@ import { listInventory } from '@/lib/data/inventory';
 import { describeSchedule, isActiveSeason } from '@/lib/domain/recurrence';
 import { bucketForDate } from '@/lib/domain/dashboard';
 import { relativeLabel, todayISO } from '@/lib/domain/dates';
-import { assigneeLabel } from '@/app/_components/assignee-picker';
+import { assigneeLabel } from '@/lib/domain/assignees';
 import { can } from '@/lib/domain/permissions';
 import { workSections } from '@/lib/domain/nav';
 import { WorkTabs } from '@/components/shell/work-tabs';
