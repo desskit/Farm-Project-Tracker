@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Bell, CalendarClock, BookOpen, Building2, CalendarDays, CircleDollarSign, CloudSun, Database, FileSpreadsheet, KeyRound, LockKeyhole, Megaphone, MessageSquareWarning, Package, Phone, Receipt, Scale, Search, ShieldCheck, Timer, Tractor, Trophy, UserCog, Users, Wallet, Webhook, HandCoins } from 'lucide-react';
+import { Activity, BarChart3, Bell, CalendarClock, BookOpen, Building2, CalendarDays, CircleDollarSign, CloudSun, Database, FileSpreadsheet, HeartPulse, KeyRound, LockKeyhole, Megaphone, MessageSquareWarning, Package, Phone, Receipt, Scale, Search, ShieldCheck, Timer, Tractor, Trophy, UserCog, Users, Wallet, Webhook, HandCoins } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { getSessionUser } from '@/lib/auth/session';
 import { lowStockItems } from '@/lib/data/inventory';
@@ -55,6 +55,7 @@ export default async function MorePage() {
     admin.push({ href: '/people', icon: <UserCog />, label: 'People', sub: 'Invite & manage access' });
     admin.push({ href: '/more/access', icon: <ShieldCheck />, label: 'Who sees what', sub: 'Permissions by role' });
   }
+  if (can(user, 'system.admin')) admin.push({ href: '/more/server', icon: <HeartPulse />, label: 'Server health', sub: 'The home server, its apps, storage and backups' });
   if (can(user, 'system.admin')) admin.push({ href: '/more/data', icon: <Database />, label: 'Server & data', sub: 'Updates, backups, export' });
   if (can(user, 'system.admin')) admin.push({ href: '/more/webhooks', icon: <Webhook />, label: 'Webhooks', sub: 'Tell other systems when things happen' });
 

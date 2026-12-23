@@ -35,6 +35,9 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-}
+      PROMETHEUS_USER: ${PROMETHEUS_USER:-}
+      PROMETHEUS_PASSWORD: ${PROMETHEUS_PASSWORD:-}
     volumes:
       - farmdata:/data
       # Admin "Update now" button: the app drops a request file here and

@@ -274,6 +274,11 @@ Port-forwarding puts the app on the public internet, so:
 - **Save the vault recovery key** (More → Passwords & codes → Groups → Show recovery key) somewhere off the
   server. Without it, a lost data volume means the stored passwords can't be read.
 
+- **Server health page** (More → Server health, admins only): it always covers Farm Tracker itself. To add the
+  Proxmox host, its guests, storage and backups, set `PROMETHEUS_URL`, `PROMETHEUS_USER` and
+  `PROMETHEUS_PASSWORD` in `.env`, then `docker compose up -d`. Only the app's server contacts Prometheus, so it
+  should accept connections from this VM and never be open to the internet.
+
 ---
 
 ## 10. Troubleshooting
