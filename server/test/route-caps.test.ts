@@ -34,6 +34,12 @@ function routes(dir = API, base = ''): string[] {
 describe('API route access', () => {
   const all = routes();
 
+  it('the health check runs on every request, not once at build time', () => {
+    const src = readFileSync(path.join(API, 'health', 'route.ts'), 'utf8');
+    expect(src, 'a prerendered health check says "ok" even when the database is down')
+      .toMatch(/export const dynamic = 'force-dynamic'/);
+  });
+
   it('every non-public route checks who is asking', () => {
     const unguarded = all.filter((r) => !PUBLIC.includes(r)).filter((r) => {
       const src = readFileSync(path.join(API, r, 'route.ts'), 'utf8');

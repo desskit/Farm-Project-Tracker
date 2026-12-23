@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db';
 
+// Without this Next.js runs the handler once at build time and serves that saved
+// answer forever, so the check would report healthy even with the database down.
+export const dynamic = 'force-dynamic';
+
 // Liveness + DB connectivity check for Docker/Caddy healthchecks. This endpoint
 // is unauthenticated, so the response stays generic — the underlying error is
 // logged server-side rather than returned to the caller.
