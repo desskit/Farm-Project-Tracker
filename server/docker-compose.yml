@@ -50,6 +50,8 @@ services:
       - app
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN}
+      # Address of the homelab reverse proxy in front of Caddy (see Caddyfile).
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-10.1.10.212/32}
     ports:
       - "80:80"
       - "443:443"
