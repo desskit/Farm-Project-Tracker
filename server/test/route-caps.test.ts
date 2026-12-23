@@ -15,6 +15,7 @@ const API = path.resolve(__dirname, '../app/api');
 const PUBLIC = ['auth/login', 'auth/logout', 'auth/forgot-password', 'auth/oidc/start', 'auth/oidc/callback', 'invite/[token]', 'health', 'calendar/feed/[token]'];
 const ANY_SIGNED_IN = [
   'attachments', 'attachments/[id]', 'auth/change-password', 'events', 'prefs', 'push/public-key', 'push/subscribe',
+  'notifications/read', // each person's own bell
   'preview/stop',
   'calendar/token', // each person's own calendar link
   'requests/[id]/comments', // the sender or a handler; requestForViewer decides

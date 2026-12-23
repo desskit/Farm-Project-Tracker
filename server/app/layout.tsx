@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
 import './tokens.css';
 import './globals.css';
@@ -8,10 +9,12 @@ import { AppNav } from '@/components/shell/app-nav';
 import { DialogsProvider } from '@/components/ui/dialogs';
 import { primaryNav, quickActions, simpleNav } from '@/lib/domain/nav';
 import { RealtimeSync } from './_components/realtime-sync';
+import { NotificationSeen } from './_components/notification-seen';
 import { TimersStrip } from './_components/timers-strip';
 import { OutboxBar } from './_components/outbox-bar';
 import { PwaRegister } from './_components/pwa-register';
 import { PreviewBanner } from './_components/preview-banner';
+import { unreadCount } from '@/lib/data/notifications';
 import { activeTimersForUser } from '@/lib/data/timers';
 import { currentBrand, currentContrastPref, currentLayoutPref, currentThemePref, currentTextPref } from '@/lib/data/brand';
 import { brandInfo } from '@/lib/domain/brand';
@@ -42,6 +45,7 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   const overdue = user ? await myOverdueCount(user) : 0;
+  const unread = user ? await unreadCount(user.id) : 0;
   const timers = user ? await activeTimersForUser(user.id) : [];
   const brand = await currentBrand();
   const theme = currentThemePref();
@@ -64,8 +68,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <DialogsProvider>
         <PwaRegister />
         {user?.previewBy && <PreviewBanner user={user} />}
-        {user && <TopBar user={user} />}
+        {user && <TopBar user={user} unread={unread} />}
         {user && <RealtimeSync />}
+        {user && <Suspense fallback={null}><NotificationSeen /></Suspense>}
         {user && timers.length > 0 && <TimersStrip timers={timers} />}
         {user && <OutboxBar />}
         {children}

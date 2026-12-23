@@ -10,6 +10,14 @@ export type NewsEntry = { id: string; title: string; items: NewsItem[] };
 
 export const WHATS_NEW: NewsEntry[] = [
   {
+    id: '2026-12-23',
+    title: 'New: tag people in notes',
+    items: [
+      { text: 'Type @ in a note or a request reply to tag someone. They get a notification that opens the note.', cap: 'farm.view' },
+      { text: 'The bell at the top shows who tagged you, even if push is off on your phone.', href: '/notifications', cap: 'farm.view' },
+    ],
+  },
+  {
     id: '2026-11-17b',
     title: 'New: hours and pay',
     items: [

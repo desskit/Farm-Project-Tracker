@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { Search, Sprout } from 'lucide-react';
+import { Bell, Search, Sprout } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { ROLE_LABEL, can } from '@/lib/domain/permissions';
 import s from './top-bar.module.css';
 
 /** Slim brand bar on every page. Sign out lives in More / Me. */
-export function TopBar({ user }: { user: SessionUser }) {
+export function TopBar({ user, unread }: { user: SessionUser; unread: number }) {
   return (
     <header className={s.bar} data-noprint>
       <div className={s.inner}>
@@ -19,6 +19,10 @@ export function TopBar({ user }: { user: SessionUser }) {
               <Search aria-hidden />
             </Link>
           )}
+          <Link href="/notifications" className={s.icon} aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} title="Notifications">
+            <Bell aria-hidden />
+            {unread > 0 && <span className={s.count} aria-hidden>{unread > 9 ? '9+' : unread}</span>}
+          </Link>
           <Link href="/more" className={s.who} title={`${user.name} · ${ROLE_LABEL[user.role]}`}>
             <span className={s.avatar} aria-hidden>{(user.name || '?').charAt(0)}</span>
             <span className={s.role}>{ROLE_LABEL[user.role]}</span>

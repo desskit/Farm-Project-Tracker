@@ -13,3 +13,6 @@
 .photo:hover { background: var(--c-primary-soft); }
 .photo svg { width: 18px; height: 18px; }
 .photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* The note a notification pointed at. */
+.linked { background: var(--c-primary-soft); border-radius: var(--r-sm); padding-inline: var(--space-2); }

@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, Pencil, Trash2 } from 'lucide-react';
@@ -17,11 +17,13 @@ import { Banner, Card, EmptyState, Field, IconButton, PageHeader, Select, Stack,
 import { useDialogs } from '@/components/ui/dialogs';
 import { AddTaskForm, EditProjectForm } from './project-forms';
 import { SuggestSteps } from './suggest-steps';
+import { useLinkedNote } from '@/lib/client/linked-note';
+import type { Mentionable } from '@/lib/domain/mentions';
 import { TaskItem } from './task-item';
 import s from './project.module.css';
 
 export function ProjectDetail({
-  project, tasks, people, currentUser, timers, taskNotes, aiEnabled,
+  project, tasks, people, currentUser, timers, taskNotes, taskTaggable, aiEnabled,
 }: {
   project: ProjectRow;
   tasks: TaskRow[];
@@ -29,6 +31,8 @@ export function ProjectDetail({
   currentUser: SessionUser;
   timers: Record<string, TimerState>;
   taskNotes: Record<string, NoteRow[]>;
+  /** Who can be tagged in each task's notes. */
+  taskTaggable: Record<string, Mentionable[]>;
   aiEnabled: boolean;
 }) {
   const { confirm: askConfirm, prompt: askPrompt } = useDialogs();
@@ -42,6 +46,13 @@ export function ProjectDetail({
 
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
+  // A notification can point at a note on a finished task: open that list for it.
+  const linkedNote = useLinkedNote();
+  const doneRef = useRef<HTMLDetailsElement | null>(null);
+  const linkedInDone = !!linkedNote && done.some((t) => taskNotes[t.id]?.some((n) => n.id === linkedNote));
+  useEffect(() => {
+    if (linkedInDone && doneRef.current) doneRef.current.open = true;
+  }, [linkedInDone]);
   const pct = tasks.length ? Math.round((done.length / tasks.length) * 100) : 0;
 
   async function act(key: string, url: string, method: string, body?: unknown, then?: () => void) {
@@ -94,6 +105,7 @@ export function ProjectDetail({
       currentUser={currentUser}
       timer={timers[t.id]}
       notes={taskNotes[t.id] ?? []}
+      taggable={taskTaggable[t.id] ?? []}
       busy={busy !== null && busy.endsWith(t.id)}
       onToggle={() => onToggle(t)}
       onAct={(path) => act(`${path}-${t.id}`, `/api/tasks/${t.id}/${path}`, 'POST')}
@@ -160,7 +172,7 @@ export function ProjectDetail({
         {open.length ? open.map(item) : <EmptyState title={tasks.length ? 'All done' : 'No tasks yet'}>{canManage && !tasks.length ? 'Add the first one below.' : undefined}</EmptyState>}
       </Card>
       {done.length > 0 && (
-        <details className={s.doneList}>
+        <details className={s.doneList} ref={doneRef}>
           <summary>Done ({done.length})</summary>
           <Card flush>{done.map(item)}</Card>
         </details>

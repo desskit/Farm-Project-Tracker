@@ -6,7 +6,7 @@
 import 'server-only';
 import { and, desc, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import { db } from '@/db';
-import { sessions, invites, authThrottle, activity, idempotencyKeys, users, pushSubscriptions } from '@/db/schema';
+import { sessions, invites, authThrottle, activity, idempotencyKeys, users, notifications, pushSubscriptions } from '@/db/schema';
 
 /** Rows of history to keep; the feed only ever shows the most recent few. */
 const ACTIVITY_KEEP = 5000;
@@ -37,6 +37,10 @@ export async function cleanupAuthTables(): Promise<void> {
   // Replay keys only need to outlive a phone's offline queue. A week is far
   // longer than anything realistically sitting unsent, and bounds the table.
   await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, now - 7 * 24 * 60 * 60 * 1000));
+
+  // Bell notifications: read ones go after a month, forgotten ones after half a year.
+  const day = 24 * 60 * 60 * 1000;
+  await db.delete(notifications).where(or(lt(notifications.readAt, now - 30 * day), lt(notifications.createdAt, now - 180 * day)));
 
   // Trim the activity feed so it can't grow without bound over years of use.
   const cutoff = await db
