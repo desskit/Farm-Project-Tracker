@@ -19,6 +19,7 @@ const PUBLIC_PREFIXES = [
   '/invite',
   '/api/auth/login',
   '/api/auth/forgot-password',
+  '/api/auth/oidc',
   '/api/invite',
   '/api/health',
   '/api/calendar/feed',
