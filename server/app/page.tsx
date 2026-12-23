@@ -12,6 +12,7 @@ import { WorkItemRow } from '@/components/patterns/work-item-row';
 import { ClaimButton } from '@/components/patterns/work-buttons';
 import { WeatherWidget } from './_components/weather-widget';
 import { Notices } from './_components/notices';
+import { ServerAlerts } from './_components/server-alerts';
 import { WhatsNew } from './_components/whats-new';
 import { MyLoans } from './_components/my-loans';
 import { PortalHome } from './_components/portal-home';
@@ -75,6 +76,7 @@ export default async function TodayPage({ searchParams }: { searchParams: { scop
         }
       />
 
+      {!everything && <ServerAlerts user={user} />}
       {!everything && <Notices user={user} />}
       {!everything && <WeatherWidget />}
       {!everything && <WhatsNew user={user} />}

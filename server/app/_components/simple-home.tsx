@@ -9,6 +9,7 @@ import { getDashboard } from '@/lib/data/dashboard';
 import { listVault } from '@/lib/data/vault';
 import { DoneButton } from '@/components/patterns/work-buttons';
 import { Notices } from './notices';
+import { ServerAlerts } from './server-alerts';
 import { CodeCard } from './secret-buttons';
 import { RentLineActions } from './simple-rent';
 import { SwitchToFull } from './simple-switch';
@@ -46,6 +47,7 @@ export async function SimpleHome({ user }: { user: SessionUser }) {
         <h1 className={s.hello}>{greeting()}, {user.name.split(' ')[0]}</h1>
         <p className={s.date}>{fmtDate(today)}</p>
       </div>
+      <ServerAlerts user={user} />
       <Notices user={user} />
       <AppointmentsCard user={user} />
 

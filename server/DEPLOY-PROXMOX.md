@@ -277,7 +277,8 @@ Port-forwarding puts the app on the public internet, so:
 - **Server health page** (More → Server health, admins only): it always covers Farm Tracker itself. To add the
   Proxmox host, its guests, storage and backups, set `PROMETHEUS_URL`, `PROMETHEUS_USER` and
   `PROMETHEUS_PASSWORD` in `.env`, then `docker compose up -d`. Only the app's server contacts Prometheus, so it
-  should accept connections from this VM and never be open to the internet.
+  should accept connections from this VM and never be open to the internet. A Prometheus alert rule labelled
+  `notify: farm-tracker` also shows on admins' Today screen while it fires, and is pushed to their phones once.
 
 ---
 
