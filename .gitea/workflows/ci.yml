@@ -1,0 +1,48 @@
+name: CI
+
+# Gate in front of production. The farm server's nightly auto-update
+# (server/scripts/auto-update.sh) deploys the `deploy` branch, and only the
+# `promote` job below moves it, after every check has passed on main.
+# Gitea is the main copy; GitHub runs the same checks but never promotes.
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      # Date logic depends on the process timezone; pin it so results don't
+      # depend on the runner.
+      TZ: America/Chicago
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  promote:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A plain (non-force) push only succeeds as a fast-forward. If a newer
+      # commit was promoted first, this fails and `deploy` stays where it is.
+      - name: Fast-forward deploy to this commit
+        run: git push origin "${GITHUB_SHA}:refs/heads/deploy"
