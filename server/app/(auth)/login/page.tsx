@@ -1,60 +1,14 @@
-'use client';
-import { Suspense, useState, type FormEvent } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Banner, Button, Field, Input } from '@/components/ui';
-import { AuthShell } from '../auth-shell';
-import s from '../auth.module.css';
+import { Suspense } from 'react';
+import { oidcConfig } from '@/lib/auth/oidc';
+import { LoginForm } from './login-form';
+
+// Whether single sign-on is offered depends on the server's settings, not the build's.
+export const dynamic = 'force-dynamic';
 
 export default function LoginPage() {
   return (
     <Suspense>
-      <LoginForm />
+      <LoginForm ssoName={oidcConfig()?.name ?? null} />
     </Suspense>
-  );
-}
-
-function LoginForm() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const next = params.get('next') || '/';
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    setLoading(false);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Invalid email or password.');
-      return;
-    }
-    router.push(next);
-    router.refresh();
-  }
-
-  return (
-    <AuthShell title="Sign in" lede="Welcome back." footer={{ href: '/forgot', label: 'Forgot your password?' }}>
-      <form onSubmit={onSubmit} className={s.form}>
-        <Field label="Email" htmlFor="login-email">
-          <Input id="login-email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-        </Field>
-        <Field label="Password" htmlFor="login-password">
-          <Input id="login-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </Field>
-        {error && <Banner tone="danger">{error}</Banner>}
-        <Button type="submit" block loading={loading}>
-          {loading ? 'Signing in…' : 'Sign in'}
-        </Button>
-      </form>
-    </AuthShell>
   );
 }

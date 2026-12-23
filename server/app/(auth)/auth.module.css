@@ -16,3 +16,8 @@
 .footer { margin: 0; font-size: var(--text-sm); }
 .footer a { color: var(--c-primary); font-weight: 600; text-decoration: none; }
 .form { display: grid; gap: var(--space-4); }
+.sso {
+  display: grid; place-items: center; min-height: 48px; padding: 0 var(--space-4);
+  border: 1px solid var(--c-border); border-radius: var(--r-md);
+  color: var(--c-primary); font-weight: 600; text-decoration: none;
+}

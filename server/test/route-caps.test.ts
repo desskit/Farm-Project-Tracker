@@ -12,7 +12,7 @@ import path from 'node:path';
 import { CAPS } from '@/lib/domain/permissions';
 
 const API = path.resolve(__dirname, '../app/api');
-const PUBLIC = ['auth/login', 'auth/logout', 'auth/forgot-password', 'invite/[token]', 'health', 'calendar/feed/[token]'];
+const PUBLIC = ['auth/login', 'auth/logout', 'auth/forgot-password', 'auth/oidc/start', 'auth/oidc/callback', 'invite/[token]', 'health', 'calendar/feed/[token]'];
 const ANY_SIGNED_IN = [
   'attachments', 'attachments/[id]', 'auth/change-password', 'events', 'prefs', 'push/public-key', 'push/subscribe',
   'preview/stop',
