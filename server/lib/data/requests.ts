@@ -18,7 +18,8 @@ import { assertOwnUpload } from './attachment-access';
 import { logActivity } from './activity';
 import { DataError } from './errors';
 import { activeLeaseFor } from './rentals';
-import { findMentions } from '@/lib/domain/mentions';
+import { findMentions, type Mentionable } from '@/lib/domain/mentions';
+import { notifyTagged } from './notifications';
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   open: 'Open',
@@ -115,10 +116,13 @@ export async function setRequestStatus(user: SessionUser, id: string, status: Re
   if (!found) throw new DataError('No such request.', 404);
   const now = Date.now();
   const text = `${REQUEST_STATUS_LABEL[status]}${note?.trim() ? ` — ${note.trim()}` : ''}`;
+  const commentId = uid('rc');
   await db.batch([
     db.update(maintenanceRequests).set({ status, updatedAt: now }).where(eq(maintenanceRequests.id, id)),
-    db.insert(requestComments).values({ id: uid('rc'), requestId: id, userId: user.id, body: text, ts: now }),
+    db.insert(requestComments).values({ id: commentId, requestId: id, userId: user.id, body: text, ts: now }),
   ]);
+  // The person who asked hears about the new status either way.
+  await tagOnRequest(user, found.request, commentId, note ?? '', found.request.createdBy ? [found.request.createdBy] : []);
   if (found.request.createdBy) {
     await pushRequest(user.id, [found.request.createdBy], {
       title: `Request: ${REQUEST_STATUS_LABEL[status]}`,
@@ -135,8 +139,9 @@ export async function addRequestComment(user: SessionUser, id: string, body: str
   const text = body.trim();
   if (!text) throw new DataError('Write something first.', 400);
   const now = Date.now();
+  const commentId = uid('rc');
   await db.batch([
-    db.insert(requestComments).values({ id: uid('rc'), requestId: id, userId: user.id, body: text, ts: now }),
+    db.insert(requestComments).values({ id: commentId, requestId: id, userId: user.id, body: text, ts: now }),
     db.update(maintenanceRequests).set({ updatedAt: now }).where(eq(maintenanceRequests.id, id)),
   ]);
   // Tell the other side: the person who asked, or the people who handle it.
@@ -144,12 +149,35 @@ export async function addRequestComment(user: SessionUser, id: string, body: str
     found.request.createdBy === user.id
       ? (await recipientsWith('requests.manage')).map((m) => m.id)
       : [found.request.createdBy].filter((x): x is string => !!x);
-  await pushRequest(user.id, to, { title: 'New reply on a request', body: `${user.name}: ${text.slice(0, 120)}`, url: `/requests/${id}` });
-  // "@Name" also reaches a handler who wouldn't otherwise hear about this reply.
-  if (text.includes('@')) {
-    const handlers = await recipientsWith('requests.manage');
-    const named = findMentions(text, handlers).filter((x) => x !== user.id && !to.includes(x));
-    if (named.length) await pushRequest(user.id, named, { title: `${user.name} mentioned you`, body: text.slice(0, 140), url: `/requests/${id}` });
-  }
+  // A tag reaches its person as "tagged you"; everyone else gets the usual line, never both.
+  const tagged = await tagOnRequest(user, found.request, commentId, text);
+  await pushRequest(user.id, to.filter((x) => !tagged.includes(x)), { title: 'New reply on a request', body: `${user.name}: ${text.slice(0, 120)}`, url: `/requests/${id}` });
   publishChange('request');
+}
+
+/** Who can be tagged on a request: the people who handle requests, and whoever sent it. */
+async function taggableOnRequest(r: { createdBy: string | null }): Promise<Mentionable[]> {
+  const handlers = (await recipientsWith('requests.manage')).map((p) => ({ id: p.id, name: p.name }));
+  if (!r.createdBy || handlers.some((h) => h.id === r.createdBy)) return handlers;
+  const sender = (await recipientsWith('requests.create')).find((p) => p.id === r.createdBy);
+  return sender ? [...handlers, { id: sender.id, name: sender.name }] : handlers;
+}
+
+/**
+ * The names the reply box offers. Handlers get everyone who can be tagged; a
+ * renter only gets people who have already written on their request, so the
+ * box doesn't hand out a list of who works on the farm.
+ */
+export async function taggableFor(viewer: SessionUser, found: { request: RequestRow; comments: RequestComment[] }): Promise<Mentionable[]> {
+  const people = await taggableOnRequest(found.request);
+  if (seesAll(viewer)) return people;
+  const seen = new Set([viewer.id, ...found.comments.map((c) => c.userId)]);
+  return people.filter((p) => seen.has(p.id));
+}
+
+/** Tells the people tagged in a reply; returns who they were. `quiet` people get no separate push. */
+async function tagOnRequest(author: SessionUser, r: RequestRow, commentId: string, text: string, quiet: string[] = []): Promise<string[]> {
+  if (!text.includes('@')) return [];
+  const ids = findMentions(text, await taggableOnRequest(r));
+  return notifyTagged(author, ids, { on: r.title, text, href: `/requests/${r.id}`, sourceType: 'request_comment', sourceId: commentId }, quiet);
 }

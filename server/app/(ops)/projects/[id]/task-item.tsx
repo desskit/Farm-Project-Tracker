@@ -1,11 +1,13 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Camera, Hand, Image as ImageIcon, MessageSquare, Pencil, Trash2, Undo2 } from 'lucide-react';
 import type { TaskRow } from '@/lib/data/projects';
 import type { PersonRow } from '@/lib/data/users';
 import type { SessionUser } from '@/lib/auth/session';
 import type { TimerState } from '@/lib/data/timers';
 import type { NoteRow } from '@/lib/data/notes';
+import type { Mentionable } from '@/lib/domain/mentions';
+import { useLinkedNote } from '@/lib/client/linked-note';
 import { fmtDate, relativeLabel } from '@/lib/domain/dates';
 import { can } from '@/lib/domain/permissions';
 import { TimerControl } from '@/app/_components/timer-control';
@@ -16,13 +18,14 @@ import s from './project.module.css';
 
 /** One task: tick it off (with a photo if needed), and everything else you can do to it. */
 export function TaskItem({
-  t, people, currentUser, timer, notes, busy, onToggle, onAct, onDelete, onSendBack, onError,
+  t, people, currentUser, timer, notes, taggable, busy, onToggle, onAct, onDelete, onSendBack, onError,
 }: {
   t: TaskRow;
   people: PersonRow[];
   currentUser: SessionUser;
   timer?: TimerState;
   notes: NoteRow[];
+  taggable: Mentionable[];
   busy: boolean;
   onToggle: () => void;
   onAct: (path: 'claim' | 'release') => void;
@@ -32,6 +35,12 @@ export function TaskItem({
 }) {
   const [editing, setEditing] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const linkedNote = useLinkedNote();
+  useEffect(() => {
+    if (linkedNote && notes.some((n) => n.id === linkedNote)) setNotesOpen(true);
+    // Only when arriving by a link, not each time the notes refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedNote]);
   const canManage = can(currentUser, 'work.manage');
   const nameById = new Map(people.map((p) => [p.id, p.name]));
   const names = t.assigneeIds.map((id) => nameById.get(id) ?? 'Someone');
@@ -86,7 +95,7 @@ export function TaskItem({
       {editing && <EditTaskForm task={t} people={people} onDone={() => setEditing(false)} onError={onError} />}
       {notesOpen && (
         <div className={s.notes}>
-          <NotesSection parentType="task" parentId={t.id} notes={notes} currentUser={currentUser} mentionNames={people.filter((p) => p.active).map((p) => p.name)} />
+          <NotesSection parentType="task" parentId={t.id} notes={notes} currentUser={currentUser} taggable={taggable} />
         </div>
       )}
     </div>

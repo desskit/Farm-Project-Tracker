@@ -11,7 +11,7 @@ import { userCaps, users } from '@/db/schema';
 import { resolveCaps, type Cap } from '@/lib/domain/permissions';
 import type { Role } from '@/db/schema';
 
-export type Recipient = { id: string; name: string; email: string; role: Role };
+export type Recipient = { id: string; name: string; email: string; role: Role; caps: Cap[] };
 
 export async function recipientsWith(cap: Cap): Promise<Recipient[]> {
   const now = Date.now();
@@ -20,7 +20,7 @@ export async function recipientsWith(cap: Cap): Promise<Recipient[]> {
     .from(users)
     .where(and(eq(users.active, true), or(isNull(users.accessExpiresAt), gt(users.accessExpiresAt, now))));
   const overrides = await db.select().from(userCaps);
-  return people.filter((p) =>
-    resolveCaps(p.role, overrides.filter((o) => o.userId === p.id)).includes(cap),
-  );
+  return people
+    .map((p) => ({ ...p, caps: resolveCaps(p.role, overrides.filter((o) => o.userId === p.id)) }))
+    .filter((p) => p.caps.includes(cap));
 }

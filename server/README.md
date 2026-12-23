@@ -16,7 +16,7 @@ covered in **[DEPLOY-PROXMOX.md](./DEPLOY-PROXMOX.md)**. Who can do what is in
 | **Rentals** | Units, leases with several tenants, inspections with photos and move-in/move-out comparison, maintenance requests tied to the unit, lease-end reminders |
 | **Renter portal** | Renters get their rent, documents and requests — never the farm |
 | **People** | Six roles (admin, manager, family, crew, guest, renter) with per-person switches, guest access that expires, preview-as-person, invite emails |
-| **Other** | Passwords & codes vault (encrypted, shared by group), calendar, search, activity, leaderboard, CSV exports, push/email digests, offline logging that syncs later |
+| **Other** | Passwords & codes vault (encrypted, shared by group), calendar, search, activity, @tags in notes with a notification bell, leaderboard, CSV exports, push/email digests, offline logging that syncs later |
 
 ## Stack
 

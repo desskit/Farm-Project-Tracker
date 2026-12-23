@@ -1,11 +1,13 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Banner, Button, Card, Field, Select, Stack, Textarea } from '@/components/ui';
+import { Banner, Button, Card, Field, Select, Stack } from '@/components/ui';
+import { MentionTextarea } from '@/components/patterns/mentions';
+import type { Mentionable } from '@/lib/domain/mentions';
 import type { RequestStatus } from '@/db/schema';
 
 /** Reply, and for people who handle requests, change the status with a note. */
-export function RequestActions({ id, status, manages }: { id: string; status: RequestStatus; manages: boolean }) {
+export function RequestActions({ id, status, manages, taggable }: { id: string; status: RequestStatus; manages: boolean; taggable: Mentionable[] }) {
   const router = useRouter();
   const [text, setText] = useState('');
   const [next, setNext] = useState<RequestStatus>(status);
@@ -53,7 +55,7 @@ export function RequestActions({ id, status, manages }: { id: string; status: Re
           </Field>
         )}
         <Field label={statusChanged ? 'Note (optional)' : 'Message'} htmlFor="rq-reply">
-          <Textarea id="rq-reply" value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} />
+          <MentionTextarea id="rq-reply" value={text} onValue={setText} people={taggable} maxLength={4000} placeholder={taggable.length ? 'Type @ to tag someone' : undefined} />
         </Field>
         {error && <Banner tone="danger">{error}</Banner>}
         <div>

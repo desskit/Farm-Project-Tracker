@@ -149,7 +149,7 @@ export function NotificationsView({
           <Switch label="Daily push summary" hint="What's overdue and due today, at your digest time." checked={prefs.push} onChange={(v) => save({ ...prefs, push: v })} />
           <Switch
             label="Push as things happen"
-            hint="Work assigned to you, work sent back, someone joining your job, low supplies, request updates."
+            hint="Someone tagging you, work assigned to you, work sent back, someone joining your job, low supplies, request updates."
             checked={prefs.eventPush}
             onChange={(v) => save({ ...prefs, eventPush: v })}
           />

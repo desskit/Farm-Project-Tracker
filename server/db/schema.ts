@@ -472,6 +472,27 @@ export const notificationPrefs = sqliteTable('notification_prefs', {
   eventPush: integer('event_push', { mode: 'boolean' }).notNull().default(true),
 });
 
+/**
+ * What the bell shows: one line per person, kept until read. Filled when
+ * someone is tagged in a note or a request reply. Independent of phone push,
+ * so a tag is never missed by someone who has push off.
+ */
+export const notifications = sqliteTable('notifications', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  href: text('href').notNull(),
+  /** The note or reply it's about, so deleting that takes this with it. */
+  sourceType: text('source_type').$type<'note' | 'request_comment'>().notNull(),
+  sourceId: text('source_id').notNull(),
+  createdAt: integer('created_at').notNull().default(now),
+  readAt: integer('read_at'),
+}, (t) => ({
+  userIdx: index('notifications_user_idx').on(t.userId, t.readAt, t.createdAt),
+  sourceIdx: index('notifications_source_idx').on(t.sourceType, t.sourceId),
+}));
+
 export const pushSubscriptions = sqliteTable('push_subscriptions', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

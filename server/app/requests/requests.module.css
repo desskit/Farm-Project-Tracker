@@ -3,7 +3,8 @@
 .details { white-space: pre-wrap; margin: 0; }
 .photo { max-width: 100%; border-radius: var(--r-md); border: 1px solid var(--c-border); }
 .thread { display: grid; gap: var(--space-3); }
-.msg { display: grid; gap: 2px; }
+.msg { display: grid; gap: 2px; scroll-margin-top: 80px; }
+.msg:target { background: var(--c-primary-soft); border-radius: var(--r-sm); padding: var(--space-2); }
 .msgHead { font-size: var(--text-xs); color: var(--c-text-muted); }
 .msgBody { white-space: pre-wrap; }
 .row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }

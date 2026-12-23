@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { fmtDate } from '@/lib/domain/dates';
@@ -8,8 +8,10 @@ import { submitQueued } from '@/lib/client/outbox';
 import type { NoteRow, NoteParentType } from '@/lib/data/notes';
 import type { SessionUser } from '@/lib/auth/session';
 import { can } from '@/lib/domain/permissions';
-import { mentionQuery } from '@/lib/domain/mentions';
-import { Banner, Button, Card, IconButton, Textarea } from '@/components/ui';
+import type { Mentionable } from '@/lib/domain/mentions';
+import { useLinkedNote } from '@/lib/client/linked-note';
+import { MentionText, MentionTextarea } from '@/components/patterns/mentions';
+import { Banner, Button, Card, IconButton } from '@/components/ui';
 import { useDialogs } from '@/components/ui/dialogs';
 import s from './notes-section.module.css';
 
@@ -19,10 +21,10 @@ import s from './notes-section.module.css';
  * one. `compact` drops the card frame for use inside a task row.
  */
 export function NotesSection({
-  parentType, parentId, notes, currentUser, compact = parentType === 'task', mentionNames = [],
+  parentType, parentId, notes, currentUser, compact = parentType === 'task', taggable = [],
 }: {
-  /** People who can be @mentioned (they get a notification). */
-  mentionNames?: string[];
+  /** People who can see this, so can be @tagged in a note (they get a notification). */
+  taggable?: Mentionable[];
   parentType: NoteParentType;
   parentId: string;
   notes: NoteRow[];
@@ -60,10 +62,12 @@ export function NotesSection({
     }
   }
 
-  // Typing "@Sa" offers matching names; tapping one completes it.
-  const q = mentionQuery(body);
-  const suggestions = q == null ? [] : mentionNames.filter((n) => n.toLowerCase().startsWith(q.toLowerCase()) && n.toLowerCase() !== q.toLowerCase()).slice(0, 6);
-  const complete = (name: string) => setBody(body.slice(0, body.length - (q?.length ?? 0)) + name + ' ');
+  // Arriving from a notification: bring that note into view.
+  const linkedNote = useLinkedNote();
+  const linkedRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (linkedNote) linkedRef.current?.scrollIntoView({ block: 'center' });
+  }, [linkedNote]);
 
   async function onDelete(id: string) {
     if (!(await askConfirm('Delete this note?'))) return;
@@ -77,9 +81,9 @@ export function NotesSection({
       {notes.length > 0 && (
         <div className={s.list}>
           {notes.map((n) => (
-            <div className={s.note} key={n.id}>
+            <div className={`${s.note} ${n.id === linkedNote ? s.linked : ''}`} key={n.id} ref={n.id === linkedNote ? linkedRef : undefined}>
               <div className={s.main}>
-                {n.body && <p className={s.body}>{n.body}</p>}
+                {n.body && <p className={s.body}><MentionText body={n.body} people={taggable} me={currentUser.id} /></p>}
                 {n.photoId && (
                   <a href={`/api/attachments/${n.photoId}`} target="_blank" rel="noopener" className={s.photoLink}>
                     <ImageIcon aria-hidden /> Photo
@@ -94,12 +98,14 @@ export function NotesSection({
       )}
       {can(currentUser, 'work.do') && (
         <form onSubmit={onSubmit} className={s.form}>
-          <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={2} placeholder={mentionNames.length ? 'Add a note… type @ to notify someone' : 'Add a note for the crew…'} aria-label="New note" />
-          {suggestions.length > 0 && (
-            <div className={s.row}>
-              {suggestions.map((n) => <Button key={n} size="sm" variant="secondary" onClick={() => complete(n)}>@{n}</Button>)}
-            </div>
-          )}
+          <MentionTextarea
+            value={body}
+            onValue={setBody}
+            people={taggable.filter((p) => p.id !== currentUser.id)}
+            rows={2}
+            placeholder={taggable.some((p) => p.id !== currentUser.id) ? 'Add a note… type @ to tag someone' : 'Add a note for the crew…'}
+            aria-label="New note"
+          />
           <div className={s.row}>
             <label className={s.photo}>
               <Camera aria-hidden />

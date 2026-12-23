@@ -11,6 +11,7 @@ import {
 } from '@/lib/data/maintenance';
 import { timerStatesFor } from '@/lib/data/timers';
 import { listNotes } from '@/lib/data/notes';
+import { taggableOn } from '@/lib/data/taggable';
 import { guidesFor, listGuides } from '@/lib/data/guides';
 import { GuidesCard } from '@/app/_components/guides-card';
 import { can } from '@/lib/domain/permissions';
@@ -47,11 +48,12 @@ export default async function AssetDetailPage({ params }: { params: { assetId: s
       costTotal: await itemCostTotal(item.id),
     })),
   );
-  const [timers, notes, docs, checkouts] = await Promise.all([
+  const [timers, notes, docs, checkouts, taggable] = await Promise.all([
     timerStatesFor(user.id, 'maintenance', items.map((i) => i.id)),
     listNotes('asset', params.assetId),
     listAssetDocs(params.assetId),
     isCheckable(asset.category) ? checkoutsFor(params.assetId) : Promise.resolve(null),
+    taggableOn('asset', params.assetId),
   ]);
 
   return (
@@ -72,7 +74,7 @@ export default async function AssetDetailPage({ params }: { params: { assetId: s
       <AppointmentsCard user={user} linkType="asset" linkId={asset.id} title="Appointments" />
       <GuidesCard parentType="asset" parentId={asset.id} linked={await guidesFor('asset', asset.id)} all={can(user, 'work.manage') ? (await listGuides()).map((g) => ({ id: g.id, title: g.title, summary: g.summary })) : []} canManage={can(user, 'work.manage')} />
       <AssetDocs assetId={asset.id} docs={docs} currentUser={user} />
-      <NotesSection parentType="asset" parentId={asset.id} notes={notes} currentUser={user} mentionNames={people.filter((p) => p.active).map((p) => p.name)} />
+      <NotesSection parentType="asset" parentId={asset.id} notes={notes} currentUser={user} taggable={taggable} />
     </main>
   );
 }
