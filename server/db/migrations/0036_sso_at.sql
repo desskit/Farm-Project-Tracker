@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `sso_at` integer;

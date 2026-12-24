@@ -253,6 +253,13 @@
       "when": 1798063876434,
       "tag": "0035_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798143656820,
+      "tag": "0036_sso_at",
+      "breakpoints": true
     }
   ]
 }

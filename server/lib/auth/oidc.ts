@@ -4,8 +4,9 @@
  * OIDC_CLIENT_SECRET and PUBLIC_URL are all set.
  *
  * Authorization code flow with PKCE, state and nonce. People are matched to an
- * existing account by email and never created here: a farm admin still decides
- * who has an account and what it may do. Only use a provider where people
+ * existing account by email. Someone without one gets a Crew account only when
+ * OIDC_SIGNUP_GROUP is set and the provider says they are in that group;
+ * otherwise a farm admin has to invite them. Only use a provider where people
  * can't change their own email address, since the email decides whose account
  * opens.
  */
@@ -28,7 +29,12 @@ export type OidcConfig = {
   name: string;
   publicUrl: string;
   redirectUri: string;
+  /** People in this group get an account on their first sign-in; null = nobody does. */
+  signupGroup: string | null;
 };
+
+/** Who the provider says signed in. */
+export type OidcPerson = { email: string; name: string | null; groups: string[] };
 
 /** What the browser holds between leaving for the provider and coming back. */
 export type OidcAttempt = { state: string; nonce: string; verifier: string; next: string };
@@ -48,6 +54,7 @@ export function oidcConfig(): OidcConfig | null {
     name: process.env.OIDC_NAME?.trim() || 'single sign-on',
     publicUrl,
     redirectUri: `${publicUrl}/api/auth/oidc/callback`,
+    signupGroup: process.env.OIDC_SIGNUP_GROUP?.trim() || null,
   };
 }
 
@@ -107,15 +114,15 @@ export async function authorizeUrl(cfg: OidcConfig, attempt: OidcAttempt): Promi
 
 const decode = <T>(part: string): T => JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as T;
 
-type Claims = { iss?: string; aud?: string | string[]; azp?: string; exp?: number; nonce?: string; email?: string };
+type Claims = { iss?: string; aud?: string | string[]; azp?: string; exp?: number; nonce?: string; email?: string; name?: unknown; groups?: unknown };
 
-/** Checks the ID token's signature and claims; returns the email it vouches for. */
+/** Checks the ID token's signature and claims; returns the person it vouches for. */
 export function verifyIdToken(
   idToken: string,
   keys: (JsonWebKey & { kid?: string })[],
   expected: { issuer: string; clientId: string; nonce: string },
   now = Date.now(),
-): string {
+): OidcPerson {
   const [head, body, signature, extra] = idToken.split('.');
   if (!head || !body || !signature || extra !== undefined) throw new Error('Malformed ID token.');
 
@@ -141,11 +148,16 @@ export function verifyIdToken(
   if (claims.nonce !== expected.nonce) throw new Error('ID token is from another sign-in.');
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
   if (!email) throw new Error('ID token has no email address.');
-  return email;
+  return {
+    email,
+    name: typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim() : null,
+    // Anything but a proper list counts as no groups.
+    groups: Array.isArray(claims.groups) ? claims.groups.filter((g): g is string => typeof g === 'string') : [],
+  };
 }
 
-/** Trades the code from the provider for the signed-in person's email. */
-export async function emailFromCode(cfg: OidcConfig, attempt: OidcAttempt, code: string): Promise<string> {
+/** Trades the code from the provider for the signed-in person. */
+export async function personFromCode(cfg: OidcConfig, attempt: OidcAttempt, code: string): Promise<OidcPerson> {
   const doc = await discover(cfg);
   const tokens = await getJson<{ id_token?: string }>(doc.token_endpoint, {
     method: 'POST',
