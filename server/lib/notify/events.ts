@@ -112,6 +112,12 @@ export async function pushClaimed(
   });
 }
 
+/** Someone got an account by signing in; the people who set roles should know. */
+export async function pushNewPerson(newUserId: string, name: string, roleLabel: string): Promise<void> {
+  const ids = (await recipientsWith('people.manage')).map((p) => p.id);
+  await notify(ids, newUserId, { title: 'New person on the farm app', body: `${name} joined as ${roleLabel}. Tap to change what they can do.`, url: '/people' });
+}
+
 /** A supply crossed its reorder point — managers need to know to restock. */
 export async function pushLowStock(actorId: string, itemName: string, qty: number, unit: string): Promise<void> {
   const ids = (await recipientsWith('supplies.manage')).map((m) => m.id);

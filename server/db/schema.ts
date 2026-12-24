@@ -52,6 +52,8 @@ export const users = sqliteTable('users', {
   // Guests (and anyone else given a time limit) stop being able to sign in
   // after this moment (epoch ms). Null = no end date.
   accessExpiresAt: integer('access_expires_at'),
+  /** First sign-in through single sign-on; such people may never set a password. */
+  ssoAt: integer('sso_at'),
   /** The newest "what's new" entry this person has dismissed (lib/whats-new.ts). */
   newsSeen: text('news_seen').notNull().default(''),
 });

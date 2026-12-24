@@ -17,6 +17,7 @@ import { GET as start } from '@/app/api/auth/oidc/start/route';
 import { GET as callback } from '@/app/api/auth/oidc/callback/route';
 import { OIDC_COOKIE, oidcConfig, safeNext, verifyIdToken } from '@/lib/auth/oidc';
 import { hashToken } from '@/lib/auth/tokens';
+import { createUserFromSso, listUsers } from '@/lib/data/users';
 
 const ISSUER = 'https://auth.test/application/o/farm/';
 const FARM = 'https://farm.test';
@@ -63,11 +64,11 @@ afterEach(() => {
 });
 
 /** Goes out to the provider and comes back as `email`. */
-async function signIn(email: string, opts: { next?: string; state?: string; nonce?: string } = {}) {
+async function signIn(email: string, opts: { next?: string; state?: string; nonce?: string; claims?: Record<string, unknown> } = {}) {
   const out = await start(new Request(`${FARM}/api/auth/oidc/start?next=${encodeURIComponent(opts.next ?? '/')}`));
   const sent = new URL(out.headers.get('location')!);
   jar.set(OIDC_COOKIE, out.cookies.get(OIDC_COOKIE)!.value);
-  idClaims = { email, nonce: opts.nonce ?? sent.searchParams.get('nonce') };
+  idClaims = { ...opts.claims, email, nonce: opts.nonce ?? sent.searchParams.get('nonce') };
   const res = await callback(new Request(`${FARM}/api/auth/oidc/callback?code=abc&state=${opts.state ?? sent.searchParams.get('state')}`));
   return { sent, location: res.headers.get('location') };
 }
@@ -93,11 +94,63 @@ describe('single sign-on', () => {
     expect(createHash('sha256').update(tokenRequest!.get('code_verifier')!).digest('base64url')).toBe(sent.searchParams.get('code_challenge'));
   });
 
-  it('never creates an account', async () => {
+  it('creates no account unless a sign-up group is set', async () => {
     const before = (await db.select().from(schema.users)).length;
-    expect((await signIn('stranger@test.local')).location).toBe(`${FARM}/login?sso=unknown`);
+    expect((await signIn('stranger@test.local', { claims: { groups: ['Farm Tracker users', ''] } })).location).toBe(`${FARM}/login?sso=unknown`);
     expect((await db.select().from(schema.users)).length).toBe(before);
     expect(jar.get('fpt_session')).toBeUndefined();
+  });
+
+  describe('with a sign-up group', () => {
+    const GROUP = 'Farm Tracker users';
+    const byEmail = (email: string) => db.select().from(schema.users).where(eq(schema.users.email, email));
+    beforeEach(() => vi.stubEnv('OIDC_SIGNUP_GROUP', GROUP));
+
+    it('gives someone in it a Crew account once, and signs them in', async () => {
+      const claims = { name: 'New Hand', groups: ['Jellyfin users', GROUP] };
+      expect((await signIn('New@test.local', { next: '/chores', claims })).location).toBe(`${FARM}/chores`);
+      const [u] = await byEmail('new@test.local');
+      expect(u).toMatchObject({ name: 'New Hand', role: 'worker', active: true, passwordHash: null });
+      const [session] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, hashToken(jar.get('fpt_session')!)));
+      expect(session.userId).toBe(u.id);
+      expect((await db.select().from(schema.notificationPrefs).where(eq(schema.notificationPrefs.userId, u.id))).length).toBe(1);
+      const [log] = await db.select().from(schema.activity).where(eq(schema.activity.userId, u.id));
+      expect(log).toMatchObject({ audience: 'people.manage', href: '/people' });
+      // They have no password, but they aren't waiting on an invite either.
+      expect((await listUsers()).find((p) => p.id === u.id)?.pending).toBe(false);
+
+      await signIn('new@test.local', { claims });
+      expect((await byEmail('new@test.local')).length).toBe(1);
+    });
+
+    it('refuses anyone the provider does not put in it', async () => {
+      const bad = [undefined, [], ['farm tracker users'], ['Farm Tracker users 2'], GROUP, { 0: GROUP }, [[GROUP]]];
+      for (const groups of bad) {
+        const { location } = await signIn('outsider@test.local', { claims: { groups } });
+        expect(location, JSON.stringify(groups)).toBe(`${FARM}/login?sso=unknown`);
+      }
+      expect(await byEmail('outsider@test.local')).toEqual([]);
+      expect(jar.get('fpt_session')).toBeUndefined();
+    });
+
+    it('keeps existing people as they are, and deactivated people out', async () => {
+      const claims = { name: 'Other Name', groups: [GROUP] };
+      const boss = await makeUser('manager');
+      expect((await signIn(boss.email, { claims })).location).toBe(`${FARM}/`);
+      expect((await byEmail(boss.email))[0]).toMatchObject({ id: boss.id, name: boss.name, role: 'manager' });
+
+      jar.clear();
+      const off = await makeUser('worker');
+      await db.update(schema.users).set({ active: false }).where(eq(schema.users.id, off.id));
+      expect((await signIn(off.email, { claims })).location).toBe(`${FARM}/login?sso=deactivated`);
+      expect((await byEmail(off.email))[0].active).toBe(false);
+      expect(jar.get('fpt_session')).toBeUndefined();
+    });
+
+    it('makes one account when two sign-ins arrive together', async () => {
+      await Promise.all([1, 2].map(() => createUserFromSso({ email: 'twice@test.local', name: null }, 'Authentik')));
+      expect((await byEmail('twice@test.local')).map((u) => u.name)).toEqual(['twice']);
+    });
   });
 
   it('refuses deactivated people and people whose access has ended', async () => {
@@ -131,7 +184,7 @@ describe('ID token checks', () => {
   const good = { email: 'a@test.local', nonce: 'n' };
   const check = (t: string) => () => verifyIdToken(t, [jwk], want);
 
-  it('accepts a good token', () => expect(check(token(good))()).toBe('a@test.local'));
+  it('accepts a good token', () => expect(check(token(good))()).toEqual({ email: 'a@test.local', name: null, groups: [] }));
   it('rejects a changed body', () => {
     const [h, , sig] = token(good).split('.');
     expect(check(`${h}.${b64({ ...good, iss: ISSUER, aud: 'farm', exp: 9e9, email: 'admin@test.local' })}.${sig}`)).toThrow(/signature/);

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import { users, notificationPrefs, rentCharges, timeEntries, sessions, pushSubscriptions, userCaps } from '@/db/schema';
 import type { Role } from '@/db/schema';
@@ -7,6 +7,7 @@ import { createInvite } from '@/lib/auth/invites';
 import { purgeRentDocsFor, rentDocCountFor } from './rent-docs';
 import { DataError } from './errors';
 import { logActivity } from './activity';
+import { pushNewPerson } from '@/lib/notify/events';
 import { CAP_LABEL, ROLE_LABEL, toggleable, type Cap } from '@/lib/domain/permissions';
 
 export type PersonRow = {
@@ -35,15 +36,17 @@ export async function listUsers(): Promise<PersonRow[]> {
       email: users.email,
       role: users.role,
       passwordHash: users.passwordHash,
+      ssoAt: users.ssoAt,
       active: users.active,
       accessExpiresAt: users.accessExpiresAt,
     })
     .from(users)
     .orderBy(users.name);
   const caps = await db.select({ userId: userCaps.userId, cap: userCaps.cap, allow: userCaps.allow }).from(userCaps);
-  return rows.map(({ passwordHash, ...rest }) => ({
+  return rows.map(({ passwordHash, ssoAt, ...rest }) => ({
     ...rest,
-    pending: !passwordHash,
+    // Someone who signs in through single sign-on may never set a password.
+    pending: !passwordHash && !ssoAt,
     overrides: caps.filter((c) => c.userId === rest.id).map(({ cap, allow }) => ({ cap, allow })),
   }));
 }
@@ -59,6 +62,30 @@ export async function createUserWithInvite(data: { name: string; email: string; 
   await db.insert(notificationPrefs).values({ userId: id });
   const invite = await createInvite(id);
   return { id, inviteToken: invite.token, inviteExpiresAt: invite.expiresAt };
+}
+
+/**
+ * Creates a Crew account for someone signing in through single sign-on for the
+ * first time, and tells the people who can change what it may do. Does nothing
+ * if the email already has an account, so two sign-ins at once are safe.
+ */
+export async function createUserFromSso(person: { email: string; name: string | null }, providerName: string): Promise<void> {
+  const id = uid('u');
+  const name = person.name ?? person.email.split('@')[0];
+  const made = await db
+    .insert(users)
+    .values({ id, name, email: person.email, role: 'worker' })
+    .onConflictDoNothing({ target: users.email })
+    .returning({ id: users.id });
+  if (!made.length) return;
+  await db.insert(notificationPrefs).values({ userId: id });
+  await logActivity(id, `joined as ${ROLE_LABEL.worker} by signing in with ${providerName}`, { audience: 'people.manage', href: '/people' });
+  await pushNewPerson(id, name, ROLE_LABEL.worker);
+}
+
+/** Remembers the first time someone came in through single sign-on. */
+export async function markSsoUsed(userId: string): Promise<void> {
+  await db.update(users).set({ ssoAt: Date.now() }).where(and(eq(users.id, userId), isNull(users.ssoAt)));
 }
 
 /**
