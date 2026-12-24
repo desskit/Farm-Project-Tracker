@@ -78,7 +78,8 @@ See [`scripts/README-auto-update.md`](./scripts/README-auto-update.md).
 See [`.env.example`](./.env.example). `TZ` is required (boot refuses UTC unless `ALLOW_UTC=1`).
 Email (`SMTP_*`), push (`VAPID_*`) and AI suggestions (`ANTHROPIC_API_KEY`) stay off while blank.
 So does single sign-on (`OIDC_*`): it adds a second button to the login page and matches people to
-existing accounts by email; the email and password login always stays. With `OIDC_SIGNUP_GROUP` set,
-people in that group who have no account get a Crew one on their first sign-in.
+existing accounts by email; the email and password login always stays. People in the
+`OIDC_SIGNUP_GROUP` group ("Farm Tracker users" by default) who have no account get a Crew one on their
+first sign-in; set it blank to turn that off.
 The vault key is created on first use under the data folder unless `VAULT_KEY` is set. There is no
 session secret to set.
