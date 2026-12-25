@@ -11,7 +11,7 @@ import type { SessionUser } from '@/lib/auth/session';
 import { can } from '@/lib/domain/permissions';
 import { uid } from '@/lib/ids';
 import { publishChange } from '@/lib/realtime/bus';
-import { pushRequest } from '@/lib/notify/events';
+import { notifyTagged, pushRequest } from '@/lib/notify/events';
 import { emitEvent } from '@/lib/notify/webhooks';
 import { recipientsWith } from './recipients';
 import { assertOwnUpload } from './attachment-access';
@@ -19,7 +19,6 @@ import { logActivity } from './activity';
 import { DataError } from './errors';
 import { activeLeaseFor } from './rentals';
 import { findMentions, type Mentionable } from '@/lib/domain/mentions';
-import { notifyTagged } from './notifications';
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   open: 'Open',
@@ -121,8 +120,8 @@ export async function setRequestStatus(user: SessionUser, id: string, status: Re
     db.update(maintenanceRequests).set({ status, updatedAt: now }).where(eq(maintenanceRequests.id, id)),
     db.insert(requestComments).values({ id: commentId, requestId: id, userId: user.id, body: text, ts: now }),
   ]);
-  // The person who asked hears about the new status either way.
-  await tagOnRequest(user, found.request, commentId, note ?? '', found.request.createdBy ? [found.request.createdBy] : []);
+  // The person who asked hears about the new status, note included, so a tag would only repeat it.
+  await tagOnRequest(user, found.request, commentId, note ?? '', found.request.createdBy);
   if (found.request.createdBy) {
     await pushRequest(user.id, [found.request.createdBy], {
       title: `Request: ${REQUEST_STATUS_LABEL[status]}`,
@@ -175,9 +174,9 @@ export async function taggableFor(viewer: SessionUser, found: { request: Request
   return people.filter((p) => seen.has(p.id));
 }
 
-/** Tells the people tagged in a reply; returns who they were. `quiet` people get no separate push. */
-async function tagOnRequest(author: SessionUser, r: RequestRow, commentId: string, text: string, quiet: string[] = []): Promise<string[]> {
+/** Tells the people tagged in a reply; returns who they were. `skip` already hears about it another way. */
+async function tagOnRequest(author: SessionUser, r: RequestRow, commentId: string, text: string, skip: string | null = null): Promise<string[]> {
   if (!text.includes('@')) return [];
-  const ids = findMentions(text, await taggableOnRequest(r));
-  return notifyTagged(author, ids, { on: r.title, text, href: `/requests/${r.id}`, sourceType: 'request_comment', sourceId: commentId }, quiet);
+  const ids = findMentions(text, await taggableOnRequest(r)).filter((x) => x !== skip);
+  return notifyTagged(author, ids, { on: r.title, text, href: `/requests/${r.id}`, sourceType: 'request_comment', sourceId: commentId });
 }

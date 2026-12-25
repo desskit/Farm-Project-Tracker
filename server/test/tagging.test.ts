@@ -2,11 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { useTestDb, makeUser } from './db';
+import type { SessionUser } from '@/lib/auth/session';
 import { addChore } from '@/lib/data/chores';
 import { addNote, deleteNote } from '@/lib/data/notes';
 import { addProject, addTask, projectTasksFor } from '@/lib/data/projects';
 import { addRequestComment, createRequest, requestForViewer, setRequestStatus, taggableFor } from '@/lib/data/requests';
-import { listNotifications, markRead, notificationLink, unreadCount } from '@/lib/data/notifications';
+import { listNotifications, markRead, notificationLink } from '@/lib/data/notifications';
 import { taggableOn, taggableOnTasks } from '@/lib/data/taggable';
 import { cleanupAuthTables } from '@/lib/auth/cleanup';
 import { splitMentions } from '@/lib/domain/mentions';
@@ -17,6 +18,9 @@ const sam = await makeUser('worker', 'Sam Reed');
 const jo = await makeUser('worker', 'Jo Park');
 const rita = await makeUser('renter', 'Rita Moss');
 const chore = await addChore(morgan, { name: 'Feed the hens', schedule: { type: 'daily' }, assigneeIds: [sam.id] });
+// Being given work also lands in the bell (test/bell.test.ts); these are about tags.
+const tags = async (u: SessionUser) => (await listNotifications(u)).filter((n) => n.sourceType !== 'event');
+const newTags = async (u: SessionUser) => (await tags(u)).filter((n) => !n.readAt).length;
 const names = (list: { name: string }[]) => list.map((p) => p.name);
 
 describe('tags in text', () => {
@@ -33,27 +37,27 @@ describe('tagging on work', () => {
   it('offers and tells only people who can see it, never the author', async () => {
     expect(names(await taggableOn('chore', chore.id))).toEqual(['Morgan Hill', 'Sam Reed']);
     const note = await addNote(morgan, { parentType: 'chore', parentId: chore.id, body: '@Sam @Jo @Rita @Morgan water is low' });
-    const [n] = await listNotifications(sam.id);
+    const [n] = await tags(sam);
     expect(n).toMatchObject({ title: 'Morgan Hill tagged you on Feed the hens', body: '@Sam @Jo @Rita @Morgan water is low', readAt: null });
     expect(notificationLink(n)).toBe(`/chores/${chore.id}?n=${n.id}#${note.id}`);
-    for (const u of [jo, rita, morgan]) expect(await unreadCount(u.id)).toBe(0);
+    for (const u of [jo, rita, morgan]) expect(await newTags(u)).toBe(0);
   });
 
   it('is marked read only by its owner, and goes when the note is deleted', async () => {
-    const [n] = await listNotifications(sam.id);
+    const [n] = await tags(sam);
     await markRead(jo.id, n.id);
     await markRead(jo.id, 'all');
-    expect(await unreadCount(sam.id)).toBe(1);
+    expect(await newTags(sam)).toBe(1);
     await markRead(sam.id, n.id);
-    expect(await unreadCount(sam.id)).toBe(0);
+    expect(await newTags(sam)).toBe(0);
     await deleteNote(morgan, n.sourceId);
-    expect(await listNotifications(sam.id)).toEqual([]);
+    expect(await tags(sam)).toEqual([]);
   });
 
   it('is kept for people who turned push off', async () => {
     await db.insert(schema.notificationPrefs).values({ userId: sam.id, eventPush: false });
     await addNote(morgan, { parentType: 'chore', parentId: chore.id, body: '@Sam Reed look' });
-    expect(await unreadCount(sam.id)).toBe(1);
+    expect(await newTags(sam)).toBe(1);
   });
 
   it('gives a page of tasks the same answer as asking one by one', async () => {
@@ -66,7 +70,7 @@ describe('tagging on work', () => {
     const roof = tasks.find((t) => t.title === 'Roof')!;
     expect(names(all[roof.id])).toEqual(['Jo Park', 'Morgan Hill']);
     await addNote(morgan, { parentType: 'task', parentId: roof.id, body: '@Jo ladder is in the shed' });
-    expect((await listNotifications(jo.id))[0]).toMatchObject({ title: 'Morgan Hill tagged you on Roof', href: `/projects/${p.id}` });
+    expect((await tags(jo))[0]).toMatchObject({ title: 'Morgan Hill tagged you on Roof', href: `/projects/${p.id}` });
   });
 });
 
@@ -77,13 +81,13 @@ describe('tagging on requests', () => {
     expect(await as(rita)).toEqual(['Rita Moss']);
     expect(await as(morgan)).toContain('Rita Moss');
     await addRequestComment(morgan, id, '@Rita is it hot or cold? @Sam');
-    expect((await listNotifications(rita.id))[0].title).toBe('Morgan Hill tagged you on Sink leaking');
+    expect((await tags(rita))[0].title).toBe('Morgan Hill tagged you on Sink leaking');
     expect(await as(rita)).toEqual(['Morgan Hill', 'Rita Moss']);
     await addRequestComment(rita, id, '@Morgan cold');
-    expect(await unreadCount(morgan.id)).toBe(1);
+    expect(await newTags(morgan)).toBe(1);
     await setRequestStatus(morgan, id, 'done', '@Rita all fixed');
-    expect(await unreadCount(rita.id)).toBe(2);
-    expect((await listNotifications(sam.id)).some((n) => n.sourceType === 'request_comment')).toBe(false);
+    expect(await newTags(rita)).toBe(1); // the status change itself carries the note
+    expect((await tags(sam)).some((n) => n.sourceType === 'request_comment')).toBe(false);
   });
 });
 
@@ -94,7 +98,7 @@ describe('housekeeping', () => {
     await db.update(schema.notifications).set({ readAt: long }).where(eq(schema.notifications.userId, rita.id));
     await db.update(schema.notifications).set({ createdAt: long }).where(eq(schema.notifications.userId, sam.id));
     await cleanupAuthTables();
-    expect(await listNotifications(rita.id)).toEqual([]);
-    expect(await unreadCount(sam.id)).toBe(1);
+    expect(await tags(rita)).toEqual([]);
+    expect(await newTags(sam)).toBe(1);
   });
 });
