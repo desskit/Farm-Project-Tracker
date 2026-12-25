@@ -24,7 +24,8 @@ import { getPrefs } from '@/lib/data/prefs';
 import { todayISO, diffDays, fmtDate, monthLabel } from '@/lib/domain/dates';
 import { sendMail, emailConfigured } from './email';
 import { rentReminderEmail, rentOverdueDigestEmail } from './templates';
-import { sendPushToUser, pushConfigured } from './push';
+import { pushToPeople } from './events';
+import { pushConfigured } from './push';
 import { recipientsWith } from '@/lib/data/recipients';
 import { shouldSendStage } from './staged-reminders';
 
@@ -44,14 +45,15 @@ export type ReminderChannels = {
   emailReady: () => boolean;
   pushReady: () => boolean;
   sendEmail: (to: string, subject: string, html: string) => Promise<boolean>;
-  sendPush: (userId: string, payload: { title: string; body: string; url?: string }) => Promise<void>;
+  /** The bell always, and the phone for people who have push on. */
+  notify: (userId: string, payload: { title: string; body: string; url?: string }) => Promise<void>;
 };
 
 const liveChannels: ReminderChannels = {
   emailReady: emailConfigured,
   pushReady: pushConfigured,
   sendEmail: sendMail,
-  sendPush: sendPushToUser,
+  notify: (userId, payload) => pushToPeople([userId], payload),
 };
 
 /** Which reminder (if any) today's date calls for on a charge due `dueDate`. */
@@ -110,7 +112,6 @@ export async function runRentReminders(
   ch: ReminderChannels = liveChannels,
 ): Promise<RentReminderResult> {
   const result: RentReminderResult = { notified: 0, managersNotified: 0 };
-  if (!ch.emailReady() && !ch.pushReady()) return result;
 
   // Make sure this month's charges exist before deciding what to remind about.
   await ensureRentCharges();
@@ -147,24 +148,19 @@ export async function runRentReminders(
     const prefs = await getPrefs(c.userId);
     const what = chargeName(c);
     const body = bodyFor(stage, left(c), c.dueDate, today, what);
-    let delivered = false;
+    const byEmail = prefs.email !== 'off' && ch.emailReady() && !!person.email;
+    const byPush = prefs.eventPush && ch.pushReady();
+    const emailed = byEmail && (await ch.sendEmail(person.email, subjectFor(stage, c.month, what), rentReminderEmail(person.name, body, stage === 'overdue')));
 
-    if (prefs.eventPush && ch.pushReady()) {
-      await ch.sendPush(c.userId, {
+    // Someone who relies on email gets another try tomorrow if it didn't go
+    // out, so mail being down doesn't silently burn the stage. The bell line
+    // waits with it, or each retry would add another.
+    if (emailed || byPush || !byEmail) {
+      await ch.notify(c.userId, {
         title: stage === 'overdue' ? `${what} overdue` : `${what} reminder`,
         body,
         url: '/more/rent',
       });
-      delivered = true;
-    }
-    if (prefs.email !== 'off' && ch.emailReady() && person.email) {
-      const html = rentReminderEmail(person.name, body, stage === 'overdue');
-      if (await ch.sendEmail(person.email, subjectFor(stage, c.month, what), html)) delivered = true;
-    }
-
-    // Only record the reminder if something actually went out, so a channel
-    // being down doesn't silently burn the stage.
-    if (delivered) {
       await db
         .update(rentCharges)
         .set({ reminderStage: stage, reminderSentOn: today })
@@ -198,14 +194,12 @@ async function notifyManagers(
 
   for (const m of managers) {
     const prefs = await getPrefs(m.id);
-    if (prefs.eventPush && ch.pushReady()) {
-      await ch.sendPush(m.id, {
-        title: 'Rent outstanding',
-        body: `${overdue.length} charge${overdue.length === 1 ? '' : 's'} overdue · ${money(total)}`,
-        url: '/more/rent',
-      });
-      sent++;
-    }
+    await ch.notify(m.id, {
+      title: 'Rent outstanding',
+      body: `${overdue.length} charge${overdue.length === 1 ? '' : 's'} overdue · ${money(total)}`,
+      url: '/more/rent',
+    });
+    sent++;
     if (prefs.email !== 'off' && ch.emailReady() && m.email) {
       const rows = overdue.map((o) => ({ ...o, amountLabel: money(o.amount) }));
       if (await ch.sendEmail(m.email, `Rent outstanding · ${money(total)}`, rentOverdueDigestEmail(m.name, rows))) sent++;

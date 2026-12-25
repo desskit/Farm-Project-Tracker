@@ -1,66 +1,55 @@
 /**
- * The bell: each person's own list of times they were tagged. The row is the
- * record; the phone push is a copy of it for people who have push on.
+ * The bell: each person's own list of what they were told, kept until read.
+ * lib/notify/events.ts writes it for everything it sends, whether or not the
+ * person has push on; the phone push is a copy of the line here.
  */
 import 'server-only';
-import { and, count, desc, eq, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, ne } from 'drizzle-orm';
 import { db } from '@/db';
 import { notifications } from '@/db/schema';
 import type { SessionUser } from '@/lib/auth/session';
 import { uid } from '@/lib/ids';
-import { pushToPeople } from '@/lib/notify/events';
 import { publishChange } from '@/lib/realtime/bus';
 
 export type NotificationRow = typeof notifications.$inferSelect;
-type Source = NotificationRow['sourceType'];
+/** What it's about, when that's a note or reply: opening it goes to that spot, and deleting the note removes it. */
+export type NotificationSource = Pick<NotificationRow, 'sourceType' | 'sourceId'>;
 
 /** The link that opens it: `n` marks it read on arrival, the hash finds the note. */
 export function notificationLink(n: Pick<NotificationRow, 'id' | 'href' | 'sourceId'>): string {
-  return `${n.href}?n=${n.id}#${n.sourceId}`;
+  return `${n.href}${n.href.includes('?') ? '&' : '?'}n=${n.id}${n.sourceId ? `#${n.sourceId}` : ''}`;
+}
+
+/** One line for each person. Callers go through lib/notify/events.ts, which decides who. */
+export async function saveNotifications(
+  userIds: string[],
+  d: { title: string; body: string; url?: string },
+  source: NotificationSource = { sourceType: 'event', sourceId: '' },
+): Promise<NotificationRow[]> {
+  if (!userIds.length) return [];
+  // The column's default only counts whole seconds, too coarse to keep a burst in order.
+  const createdAt = Date.now();
+  const rows = await db
+    .insert(notifications)
+    .values(userIds.map((userId) => ({ id: uid('nf'), userId, title: d.title, body: d.body, href: d.url ?? '/', createdAt, ...source })))
+    .returning();
+  publishChange('notification');
+  return rows;
 }
 
 /**
- * Tells people they were tagged; returns who was told (never the author).
- * `quiet` people get the bell but no push, for when another push covers it.
- * A failure here must not fail the note that caused it.
+ * This person's own lines. An admin previewing as them doesn't get the ones
+ * about passwords, the same as the vault itself.
  */
-export async function notifyTagged(
-  author: SessionUser,
-  userIds: string[],
-  d: { on: string; text: string; href: string; sourceType: Source; sourceId: string },
-  quiet: string[] = [],
-): Promise<string[]> {
-  const to = [...new Set(userIds)].filter((id) => id !== author.id);
-  if (!to.length) return [];
-  const rows = to.map((userId) => ({
-    id: uid('nf'),
-    userId,
-    title: `${author.name} tagged you on ${d.on}`,
-    body: d.text.trim().slice(0, 140),
-    href: d.href,
-    sourceType: d.sourceType,
-    sourceId: d.sourceId,
-  }));
-  try {
-    await db.insert(notifications).values(rows);
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.error('[notifications] could not save', e);
-    return [];
-  }
-  publishChange('notification');
-  await Promise.all(
-    rows.filter((r) => !quiet.includes(r.userId)).map((r) => pushToPeople([r.userId], { title: r.title, body: r.body, url: notificationLink(r) })),
-  );
-  return to;
+const visibleTo = (viewer: SessionUser) =>
+  and(eq(notifications.userId, viewer.id), viewer.previewBy ? ne(notifications.href, '/vault') : undefined);
+
+export async function listNotifications(viewer: SessionUser, limit = 50): Promise<NotificationRow[]> {
+  return db.select().from(notifications).where(visibleTo(viewer)).orderBy(desc(notifications.createdAt)).limit(limit);
 }
 
-export async function listNotifications(userId: string, limit = 50): Promise<NotificationRow[]> {
-  return db.select().from(notifications).where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(limit);
-}
-
-export async function unreadCount(userId: string): Promise<number> {
-  const [r] = await db.select({ n: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+export async function unreadCount(viewer: SessionUser): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(notifications).where(and(visibleTo(viewer), isNull(notifications.readAt)));
   return r?.n ?? 0;
 }
 
@@ -71,6 +60,6 @@ export async function markRead(userId: string, id: string | 'all'): Promise<void
 }
 
 /** The note is gone, so the line about it goes too. */
-export async function dropNotificationsFor(sourceType: Source, sourceId: string): Promise<void> {
+export async function dropNotificationsFor(sourceType: NotificationRow['sourceType'], sourceId: string): Promise<void> {
   await db.delete(notifications).where(and(eq(notifications.sourceType, sourceType), eq(notifications.sourceId, sourceId)));
 }

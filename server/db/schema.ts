@@ -475,9 +475,9 @@ export const notificationPrefs = sqliteTable('notification_prefs', {
 });
 
 /**
- * What the bell shows: one line per person, kept until read. Filled when
- * someone is tagged in a note or a request reply. Independent of phone push,
- * so a tag is never missed by someone who has push off.
+ * What the bell shows: one line per person for everything that also goes out
+ * as an event push. Independent of push, so nothing is missed by someone who
+ * has it off.
  */
 export const notifications = sqliteTable('notifications', {
   id: text('id').primaryKey(),
@@ -485,8 +485,8 @@ export const notifications = sqliteTable('notifications', {
   title: text('title').notNull(),
   body: text('body').notNull().default(''),
   href: text('href').notNull(),
-  /** The note or reply it's about, so deleting that takes this with it. */
-  sourceType: text('source_type').$type<'note' | 'request_comment'>().notNull(),
+  /** The note or reply it's about, so deleting that takes this with it. 'event' has no such source (empty id). */
+  sourceType: text('source_type').$type<'note' | 'request_comment' | 'event'>().notNull(),
   sourceId: text('source_id').notNull(),
   createdAt: integer('created_at').notNull().default(now),
   readAt: integer('read_at'),

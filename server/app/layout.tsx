@@ -45,7 +45,7 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   const overdue = user ? await myOverdueCount(user) : 0;
-  const unread = user ? await unreadCount(user.id) : 0;
+  const unread = user ? await unreadCount(user) : 0;
   const timers = user ? await activeTimersForUser(user.id) : [];
   const brand = await currentBrand();
   const theme = currentThemePref();

@@ -5,11 +5,11 @@ import { ButtonLink, Card, EmptyState, ListRow, PageHeader, StatusPill } from '@
 import { MarkAllRead } from './mark-all-read';
 import s from './notifications.module.css';
 
-/** The bell: who tagged you, newest first. Everyone signed in has their own, renters included. */
+/** The bell: everything you were told, newest first. Everyone signed in has their own, renters included. */
 export default async function NotificationsInbox() {
   const user = await getSessionUser();
   if (!user) return null; // middleware already guards this route
-  const list = await listNotifications(user.id);
+  const list = await listNotifications(user);
   const when = (ts: number) => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   return (
@@ -20,15 +20,15 @@ export default async function NotificationsInbox() {
       />
       {list.length === 0 ? (
         <Card>
-          <EmptyState icon={<Bell aria-hidden />} title="Nothing yet">When someone tags you with @ in a note or a reply, it shows up here.</EmptyState>
+          <EmptyState icon={<Bell aria-hidden />} title="Nothing yet">Work you’re given, tags, reminders and replies show up here.</EmptyState>
         </Card>
       ) : (
-        <Card title="Tagged you" action={list.some((n) => !n.readAt) ? <MarkAllRead /> : undefined} flush>
+        <Card title="Latest" action={list.some((n) => !n.readAt) ? <MarkAllRead /> : undefined} flush>
           {list.map((n) => (
             <ListRow
               key={n.id}
               href={notificationLink(n)}
-              lead={<AtSign />}
+              lead={n.sourceType === 'event' ? <Bell /> : <AtSign />}
               wrap
               title={<span className={n.readAt ? s.read : undefined}>{n.title}</span>}
               meta={<>{n.body}<br />{when(n.createdAt)}</>}

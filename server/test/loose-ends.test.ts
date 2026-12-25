@@ -85,7 +85,7 @@ describe('utility reminders', () => {
     const ch: ReminderChannels = {
       emailReady: () => false, pushReady: () => true,
       sendEmail: async () => false,
-      sendPush: async (userId, p) => { pushes.push({ userId, title: p.title, body: p.body }); },
+      notify: async (userId, p) => { pushes.push({ userId, title: p.title, body: p.body }); },
     };
     await runRentReminders(T, ch);
     const mine = pushes.find((p) => p.userId === r.id)!;

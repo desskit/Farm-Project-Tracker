@@ -10,6 +10,13 @@ export type NewsEntry = { id: string; title: string; items: NewsItem[] };
 
 export const WHATS_NEW: NewsEntry[] = [
   {
+    id: '2026-12-25',
+    title: 'The bell shows everything',
+    items: [
+      { text: 'Work given to you, reminders, supplies running low and request updates now all show in the bell at the top, even with push off.', href: '/notifications', cap: 'farm.view' },
+    ],
+  },
+  {
     id: '2026-12-23',
     title: 'New: tag people in notes',
     items: [
